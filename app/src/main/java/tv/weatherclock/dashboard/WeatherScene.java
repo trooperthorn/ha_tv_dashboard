@@ -18,22 +18,29 @@ import java.util.concurrent.Executors;
 
 /**
  * The screensaver's scene (layout dream_weather): the clock, date and weather on black over a slow ambient
- * glow, after the cleanyourtv launcher's ClockScene. Everything stays centred; every minute it is nudged a
- * little and the glow shifts colour, so nothing burns in. The forecast comes from the cache at once and is refreshed every
+ * glow, after the cleanyourtv launcher's ClockScene. Every minute the glow shifts colour and, with the oled
+ * setting, the whole scene drifts a little against burn-in. The forecast comes from the cache at once and is refreshed every
  * 30 minutes while the screensaver runs; a forecast older than 6 hours is hidden rather than shown as current.
  */
 final class WeatherScene {
 
     private static final long MOVE_MS = 60_000L;
-    /** How far from the centre the content may drift. */
-    private static final int DRIFT_X_DP = 48;
-    private static final int DRIFT_Y_DP = 32;
+    /** OLED: how far each way the scene drifts, 1 dp a minute. Inside the corners' margins. */
+    private static final int DRIFT_X_DP = 37;
+    private static final int DRIFT_Y_DP = 31;
+    /** OLED: text and icons at under half the light. */
+    private static final float OLED_ALPHA = 0.7f;
+    /** OLED: a forgotten dashboard goes black after this long. The doorbell still shows. */
+    private static final long OLED_LIMIT_MS = 4 * 60 * 60_000L;
     private static final long REFRESH_MS = 30 * 60_000L;
     private static final long STALE_MS = 20 * 60_000L;
     private static final long TOO_OLD_MS = 6 * 60 * 60_000L;
     /** Indoor readings: refreshed every 5 minutes, hidden once an hour old. */
     private static final long HOME_REFRESH_MS = 5 * 60_000L;
     private static final long HOME_TOO_OLD_MS = 60 * 60_000L;
+    /** The status lines: refreshed every 30 seconds, and the last ones kept for 2 minutes without an answer. */
+    private static final long STATUS_REFRESH_MS = 30_000L;
+    private static final long STATUS_TOO_OLD_MS = 2 * 60_000L;
     private static final int GLOW_STEPS = 16;
     private static final long GLOW_STEP_MS = 500L;
     private static final int[] PALETTE = {0xFF2B5CFF, 0xFF00A39A, 0xFF8A3FFC, 0xFFE0661B, 0xFFD6336C};
@@ -41,8 +48,10 @@ final class WeatherScene {
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    /** Its own thread, so a slow forecast never holds up the status. */
+    private final ExecutorService statusIo = Executors.newSingleThreadExecutor();
     private final Random random = new Random();
-    private final View content;
+    private final View content, ambient;
     private final View weather;
     private final TextView nowIcon, nowTemp, nowText, nowDetail, place;
     private final LinearLayout days;
@@ -54,6 +63,12 @@ final class WeatherScene {
     private final Doorbell doorbell;
     private final View agenda;
     private final LinearLayout agendaRows;
+    private final View status, statusBody;
+    private final LinearLayout statusRows;
+    /** When the status last arrived, on the uptime clock; 0 before the first answer. */
+    private long statusAt;
+    private boolean oled, black;
+    private android.graphics.drawable.Drawable background;
     private int colorIndex;
     private int glowColor;
     private boolean running;
@@ -63,6 +78,7 @@ final class WeatherScene {
         public void run() {
             shiftGlow();
             showMoon();
+            drift();
             handler.postDelayed(this, MOVE_MS);
         }
     };
@@ -72,6 +88,14 @@ final class WeatherScene {
         public void run() {
             fetchHome();
             handler.postDelayed(this, HOME_REFRESH_MS);
+        }
+    };
+
+    private final Runnable statusRefresh = new Runnable() {
+        @Override
+        public void run() {
+            fetchStatus();
+            handler.postDelayed(this, STATUS_REFRESH_MS);
         }
     };
 
@@ -110,8 +134,11 @@ final class WeatherScene {
                 new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         agenda = root.findViewById(R.id.agenda);
         agendaRows = root.findViewById(R.id.agendaRows);
-        doorbell = new Doorbell(context, root.findViewById(R.id.doorbell), root.findViewById(R.id.doorbellVideo));
-        View ambient = root.findViewById(R.id.ambient);
+        status = root.findViewById(R.id.status);
+        statusBody = root.findViewById(R.id.statusBody);
+        statusRows = root.findViewById(R.id.statusRows);
+        doorbell = new Doorbell(context, root.findViewById(R.id.doorbell), root.findViewById(R.id.doorbellVideo), status);
+        ambient = root.findViewById(R.id.ambient);
         glow = new GradientDrawable();
         glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         ambient.setBackground(glow);
@@ -130,19 +157,32 @@ final class WeatherScene {
 
     void start() {
         running = true;
+        if (black) ((View) content.getParent()).setBackground(background);
+        black = false;
+        oled = "yes".equals(Home.prefs(context).getString("oled", null));
+        float alpha = oled ? OLED_ALPHA : 1f;
+        for (View v : new View[]{agenda, indoor, sky, status}) v.setAlpha(alpha);
+        ambient.setAlpha(1f);
+        drift();
         Weather.Forecast cached = Weather.cached(context);
         show(cached);
         content.setAlpha(0f);
         content.post(() -> {
             place();
-            content.animate().alpha(1f).setDuration(1200).start();
+            content.animate().alpha(alpha).setDuration(1200).start();
         });
         handler.removeCallbacksAndMessages(null);
         handler.postDelayed(tick, MOVE_MS);
+        if (oled) handler.postDelayed(this::goBlack, OLED_LIMIT_MS);
         boolean stale = cached == null || System.currentTimeMillis() - cached.fetchedAt > STALE_MS;
         handler.postDelayed(refresh, stale ? 0 : REFRESH_MS);
         showHome(Home.cached(context));
         if (Home.configured(context)) handler.post(homeRefresh);
+        boolean wanted = Home.statusConfigured(context);
+        if (!wanted || android.os.SystemClock.elapsedRealtime() - statusAt > STATUS_TOO_OLD_MS) {
+            statusBody.setVisibility(View.GONE);
+        }
+        if (wanted) handler.post(statusRefresh);
         doorbell.start();
     }
 
@@ -177,6 +217,52 @@ final class WeatherScene {
         });
     }
 
+    private void fetchStatus() {
+        statusIo.execute(() -> {
+            String text;
+            try {
+                text = Home.fetchStatus(context);
+            } catch (Exception e) {
+                android.util.Log.w("WeatherClockHome", "status fetch failed", e);
+                text = null;
+            }
+            String result = text;
+            handler.post(() -> {
+                if (running) showStatus(result);
+            });
+        });
+    }
+
+    /**
+     * Top left: the lines of the status sensor, split at "|"; one that starts with "!" is an alert. "clear" hides the corner.
+     * Without an answer it says so: an empty corner would look like all is well.
+     */
+    private void showStatus(String text) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (text != null) {
+            statusAt = now;
+        } else if (statusAt != 0 && now - statusAt < STATUS_TOO_OLD_MS) {
+            return;   // one missed answer: keep the last lines
+        } else {
+            text = context.getString(R.string.status_unavailable);
+        }
+        statusRows.removeAllViews();
+        for (String line : text.split("\\|")) {
+            String s = line.trim();
+            boolean alert = s.startsWith("!");
+            if (alert) s = s.substring(1).trim();
+            if (s.isEmpty() || s.equals("clear")) continue;
+            TextView t = label(s, 16, alert ? ALERT : 0xB3FFFFFF, alert ? R.font.outfit_medium : R.font.outfit_regular, 0.02f);
+            t.setGravity(Gravity.START);
+            t.setMaxWidth(dp(210));   // long lines wrap and stay clear of the clock
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.topMargin = dp(6);
+            statusRows.addView(t, p);
+        }
+        statusBody.setVisibility(statusRows.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+    }
+
     /** The indoor corner: shown only with readings under an hour old. */
     private void showHome(Home.Indoor i) {
         if (i == null || System.currentTimeMillis() - i.fetchedAt > HOME_TOO_OLD_MS
@@ -191,6 +277,8 @@ final class WeatherScene {
         indoor.setVisibility(View.VISIBLE);
     }
 
+    /** A status line that needs attention: amber. */
+    private static final int ALERT = 0xFFFFB454;
     /** Heating: warm red. Cooling: cool blue. At temperature (idle) or off: white. */
     private static final int HEATING = 0xFFFF6A57, COOLING = 0xFF5AA9FF, AT_TEMP = 0xFFFFFFFF;
 
@@ -328,6 +416,7 @@ final class WeatherScene {
     void destroy() {
         stop();
         io.shutdownNow();
+        statusIo.shutdownNow();
     }
 
     private void fetch() {
@@ -392,14 +481,37 @@ final class WeatherScene {
         return Math.round(v * context.getResources().getDisplayMetrics().density);
     }
 
-    private void move() {
-        content.animate().alpha(0f).setDuration(900).withLayer().withEndAction(() -> {
-            place();
-            content.animate().alpha(1f).setDuration(1200).withLayer().start();
-        }).start();
+    /** OLED: moves the whole scene with the wall clock. The glow stays, so its edge never shows. */
+    private void drift() {
+        long minute = System.currentTimeMillis() / 60_000L;
+        View parent = (View) content.getParent();
+        parent.scrollTo(oled ? dp(swing(minute, DRIFT_X_DP)) : 0, oled ? dp(swing(minute, DRIFT_Y_DP)) : 0);
+        ambient.setTranslationX(parent.getScrollX());
+        ambient.setTranslationY(parent.getScrollY());
     }
 
-    /** Always dead centre (no burn-in drift: this TV is an LCD); the glow sits behind it. */
+    /** From -range to range and back, one step a minute. */
+    static int swing(long minute, int range) {
+        int at = (int) Math.floorMod(minute, 4L * range);
+        return at <= 2 * range ? at - range : 3 * range - at;
+    }
+
+    /** OLED: everything but the doorbell off. The overlay stays, so the sound goes on and no bright video is uncovered. */
+    private void goBlack() {
+        black = true;
+        content.animate().cancel();
+        View parent = (View) content.getParent();
+        background = parent.getBackground();   // lets some of the video through (peek)
+        parent.setBackground(new android.graphics.drawable.ColorDrawable(0xFF000000));   // setBackgroundColor would recolour the saved one
+        for (View v : new View[]{content, agenda, indoor, sky, status, ambient}) v.setAlpha(0f);
+    }
+
+    /** Lights the scene again, with a fresh limit, if it had gone black. */
+    void relight() {
+        if (black) start();
+    }
+
+    /** Centres the content; the glow sits behind it. */
     private void place() {
         View parent = (View) content.getParent();
         float x = (parent.getWidth() - content.getWidth()) / 2f;

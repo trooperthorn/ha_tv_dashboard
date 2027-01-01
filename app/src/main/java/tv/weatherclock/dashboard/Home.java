@@ -15,7 +15,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Optional extras from Home Assistant's REST API on the home network, with a long-lived access token: up to two rooms
- * (a thermostat or a temperature sensor each, plus humidity) and the next events of one calendar. It only reads.
+ * (a thermostat or a temperature sensor each, plus humidity), the next events of one calendar and the text
+ * of one status sensor. It only reads.
  * Everything is set up over ADB through {@link HomeConfigReceiver}. No entity is assumed: what is not set stays hidden.
  */
 final class Home {
@@ -125,6 +126,19 @@ final class Home {
             throw new IOException(e);
         }
         return out;
+    }
+
+    static boolean statusConfigured(Context c) {
+        return configured(c) && prefs(c).getString("status", null) != null;
+    }
+
+    /** Blocking: the text of the status sensor. Throws when there is no usable answer. */
+    static String fetchStatus(Context c) throws IOException {
+        SharedPreferences p = prefs(c);
+        JSONObject s = state(p.getString("url", null), p.getString("token", null), p.getString("status", null));
+        String text = s == null ? "unavailable" : s.optString("state", "unavailable");
+        if (text.equals("unavailable") || text.equals("unknown")) throw new IOException("no status: check the status sensor");
+        return text;
     }
 
     private static String get(String u, String token) throws IOException {

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A Home Assistant status corner, top left: the lines of one sensor, such as open doors and windows (`status`).
+- An `oled` setting, off by default. It moves the scene by 1 dp a minute, dims text and icons, and turns everything but the
+  doorbell black after 4 hours.
+
 ## 2.0.0 (2026-12-29)
 
 First public release, based on [weatherclock-tv](https://github.com/matyivagyok/weatherclock-tv) 1.0.
