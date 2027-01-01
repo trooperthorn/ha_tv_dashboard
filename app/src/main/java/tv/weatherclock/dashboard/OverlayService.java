@@ -62,6 +62,7 @@ public final class OverlayService extends Service {
     static void show(Context c) {
         if (shown != null) {
             shown.fadeIn();   // pressed again during the fade out
+            shown.scene.relight();
             return;
         }
         if (!Settings.canDrawOverlays(c)) {

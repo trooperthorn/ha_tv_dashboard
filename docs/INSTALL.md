@@ -159,6 +159,22 @@ Now give it a button on your remote: [Remote button guide](REMOTE-BUTTON.md).
 
 Then leave the TV alone with nothing playing and it should come on after that time.
 
+### OLED TVs
+
+A still picture can leave a mark on an OLED screen. If yours is one, turn this on, then hide and show the dashboard:
+
+```sh
+./adb shell am broadcast -n tv.weatherclock.dashboard/.HomeConfigReceiver -a tv.weatherclock.dashboard.SET_HOME --es oled yes
+```
+
+- The whole scene moves slowly, 1 dp a minute.
+- Text and icons are dimmed to 70%, which is a little under half the light.
+- After 4 hours everything but the doorbell turns black, status lines included. The sound goes on. Hide and show the
+  dashboard to get it back.
+
+This lowers the risk, it doesn't remove it. Leave the TV's own protection, such as pixel shift, on. Over a video, the
+dashboard keeps the TV on, also when it is black, so switch the TV off when nobody is watching. Only `yes` turns it on. `--es oled none` turns it off.
+
 ## 8. Finish up
 
 - Want rooms, a calendar or a doorbell on it? Do the [Home Assistant guide](HOME-ASSISTANT.md) now, while you are connected.

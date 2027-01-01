@@ -43,14 +43,17 @@ final class Doorbell {
     private final Context context;
     private final View panel;
     private final ViewGroup slot;
+    /** What shares the corner: hidden while the picture is up. */
+    private final View behind;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView web;
     private BroadcastReceiver test;
 
-    Doorbell(Context context, View panel, ViewGroup slot) {
+    Doorbell(Context context, View panel, ViewGroup slot, View behind) {
         this.context = context;
         this.panel = panel;
         this.slot = slot;
+        this.behind = behind;
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -112,6 +115,7 @@ final class Doorbell {
         panel.animate().cancel();
         panel.setAlpha(0f);
         panel.setVisibility(View.INVISIBLE);
+        behind.setVisibility(View.VISIBLE);
     }
 
     private final class Bridge {
@@ -134,6 +138,7 @@ final class Doorbell {
         @JavascriptInterface
         public void show() {
             handler.post(() -> {
+                behind.setVisibility(View.INVISIBLE);
                 panel.setVisibility(View.VISIBLE);
                 panel.animate().alpha(1f).setDuration(500).start();
             });
@@ -142,7 +147,10 @@ final class Doorbell {
         @JavascriptInterface
         public void hide() {
             handler.post(() -> panel.animate().alpha(0f).setDuration(600)
-                    .withEndAction(() -> panel.setVisibility(View.INVISIBLE)).start());
+                    .withEndAction(() -> {
+                        panel.setVisibility(View.INVISIBLE);
+                        behind.setVisibility(View.VISIBLE);
+                    }).start());
         }
 
         @JavascriptInterface

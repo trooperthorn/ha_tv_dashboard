@@ -18,6 +18,8 @@
     <string name="room2">Room 2</string>
     <string name="air">AIR</string>
     <string name="front_door">Front door · Live</string>
+    <string name="status">Home</string>
+    <string name="status_unavailable">Status unavailable</string>
     <string name="next_up">Next up</string>
     <string name="overlay">Clock over video</string>
 </resources>

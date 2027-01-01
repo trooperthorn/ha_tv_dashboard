@@ -163,6 +163,40 @@
             android:orientation="vertical" />
     </LinearLayout>
 
+    <!-- Top left: the lines of a Home Assistant status sensor. The doorbell hides it while its picture is up. -->
+    <FrameLayout
+        android:id="@+id/status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="48dp"
+        android:layout_marginTop="40dp">
+
+        <LinearLayout
+            android:id="@+id/statusBody"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/status"
+                android:textColor="#80FFFFFF"
+                android:textSize="10sp"
+                android:fontFamily="@font/outfit_medium"
+                android:letterSpacing="0.2"
+                android:textAllCaps="true" />
+
+            <LinearLayout
+                android:id="@+id/statusRows"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </FrameLayout>
+
     <!-- Top left: the doorbell's live feed for a few seconds after a ring (Doorbell). -->
     <LinearLayout
         android:id="@+id/doorbell"

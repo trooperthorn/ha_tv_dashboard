@@ -69,6 +69,32 @@ Everyone in the room can read it, so pick a calendar you are happy to show.
 The camera has to support **WebRTC** in Home Assistant 2024.11 or newer. We tested a Google Nest doorbell. The picture
 appears for 20 seconds, without sound, and only while the dashboard or screensaver is on screen.
 
+**A status corner**, top left, with a few short lines such as open doors and windows. It shows the text of one sensor, so
+you decide in Home Assistant what it says:
+
+1. In Home Assistant: **Settings → Devices & services → Helpers → Create helper → Template → Sensor**.
+2. Name it `TV status` and paste a template. This one names what is open and hides the corner when nothing is:
+
+   ```jinja
+   {% set doors = {'binary_sensor.front_door': 'Front door', 'binary_sensor.kitchen_window': 'Kitchen window'} %}
+   {% set ns = namespace(lines=[]) %}
+   {% for id, name in doors.items() %}
+     {% if is_state(id, 'on') %}{% set ns.lines = ns.lines + ['!' ~ name ~ ' open'] %}
+     {% elif not has_value(id) %}{% set ns.lines = ns.lines + ['!' ~ name ~ ': no reading'] %}{% endif %}
+   {% endfor %}
+   {{ ns.lines[:5] | join('|') or 'clear' }}
+   ```
+
+3. Send its name to the TV:
+
+   ```sh
+   ./adb shell "am broadcast -n tv.weatherclock.dashboard/.HomeConfigReceiver -a tv.weatherclock.dashboard.SET_HOME --es status sensor.tv_status"
+   ```
+
+`|` starts a new line, and `!` at the start of a line makes it amber. Keep it to five short lines: Home Assistant allows
+255 characters. The text refreshes every 30 seconds. If the first answer fails, or none comes for 2 minutes, the
+corner says `Status unavailable` ([what to do](TROUBLESHOOTING.md)). It is a convenience, not an alarm: don't rely on it for smoke, water or security.
+
 Hide and show the dashboard to see the changes. Rooms and the calendar refresh every 5 minutes.
 
 ## All settings
@@ -85,6 +111,8 @@ Hide and show the dashboard to see the changes. Rooms and the calendar refresh e
 | `camera` | The doorbell's camera | `camera.front_door` |
 | `units` | `fahrenheit` or `celsius`, for the weather | `celsius` |
 | `peek` | How much video shows through, 0 to 80 | `3` |
+| `status` | The sensor with the status lines | `sensor.tv_status` |
+| `oled` | `yes` for an OLED TV ([what it does](INSTALL.md#oled-tvs)) | `yes` |
 
 - **See what is set** (the token itself is never shown): send it with no settings.
 

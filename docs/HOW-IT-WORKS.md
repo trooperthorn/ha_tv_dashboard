@@ -25,8 +25,8 @@ flowchart LR
 - The overlay is a `TYPE_APPLICATION_OVERLAY` window that never takes keyboard focus, held by a foreground service that
   exists only while the dashboard is showing.
 - It closes on Home, when the screen turns off, and when the screensaver starts, so there is never a second copy.
-- Weather refreshes every 30 minutes and Home Assistant every 5, only while the dashboard is on screen. Nothing runs
-  in the background otherwise.
+- Weather refreshes every 30 minutes, rooms and the calendar every 5, and the status lines every 30 seconds, only while
+  the dashboard is on screen. Nothing runs in the background otherwise.
 - The background is thinned, not the whole window, so the text stays solid while a little video shows through.
 - The doorbell is a small web page inside the app. It listens on Home Assistant's WebSocket and plays the camera over WebRTC.
 

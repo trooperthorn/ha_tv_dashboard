@@ -18,7 +18,7 @@ import android.content.SharedPreferences;
 public final class HomeConfigReceiver extends BroadcastReceiver {
 
     private static final String[] KEYS = {"url", "token", "room1", "name1", "humidity1", "room2", "name2", "humidity2",
-            "calendar", "chime", "camera", "units", "peek"};
+            "calendar", "chime", "camera", "units", "peek", "status", "oled"};
 
     @Override
     public void onReceive(Context c, Intent in) {

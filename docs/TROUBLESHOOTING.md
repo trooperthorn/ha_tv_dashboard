@@ -19,6 +19,7 @@ Find your problem in the table. If it isn't there, [open an issue](https://githu
 | The screensaver never starts | Something may still be playing: Android won't start it then. Check that `./adb shell settings get secure screensaver_enabled` says 1. On some TCL TVs you also need `./adb shell appops set tv.weatherclock.dashboard AUTO_START allow`. Other TVs answer that with an error, which is fine. |
 | Wrong city or weather | Open the app on the TV and search for your city. A VPN on the TV makes Automatic guess wrong. |
 | Rooms and calendar are missing | See what the app says: show the dashboard, then run `./adb logcat -d -s WeatherClockHome`. `token refused` means you need a new token. `no readings` means a wrong entity ID. |
+| `Status unavailable` in the corner | Run `./adb logcat -d -s WeatherClockHome`. `token refused` means you need a new token. `no status` means a wrong entity ID, or that the sensor has no value in Home Assistant. |
 | Rooms and calendar went missing after turning on a VPN or Tailscale | The TV may no longer find names ending in `.local`. Use the server's number address instead: `--es url http://192.168.1.20:8123`, sent as in the [settings table](HOME-ASSISTANT.md#all-settings). |
 | The doorbell stays on "Connecting" | The camera must support WebRTC in Home Assistant, and the token must come from an administrator. Details: `./adb logcat -d -s WeatherClockDoorbell`. |
 
